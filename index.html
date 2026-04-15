@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Training Data Provenance Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=IBM+Plex+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0c0a09;
+  --surface: #1c1917;
+  --surface2: #292524;
+  --surface3: #3a3633;
+  --accent: #f59e0b;
+  --accent2: #8b5cf6;
+  --accent3: #10b981;
+  --accent4: #ef4444;
+  --text: #fafaf9;
+  --text-dim: #a8a29e;
+  --text-muted: #78716c;
+  --border: #44403c;
+  --glow: rgba(245,158,11,0.15);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'IBM Plex Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+.hero {
+  min-height: 50vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 60px 24px 40px;
+  position: relative;
+  overflow: hidden;
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(ellipse at 30% 50%, rgba(139,92,246,0.08) 0%, transparent 50%),
+              radial-gradient(ellipse at 70% 30%, rgba(245,158,11,0.06) 0%, transparent 50%);
+  animation: drift 20s ease-in-out infinite;
+}
+
+@keyframes drift {
+  0%, 100% { transform: translate(0,0); }
+  50% { transform: translate(-3%, 2%); }
+}
+
+.hero h1 {
+  font-family: 'DM Serif Display', serif;
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  letter-spacing: -0.02em;
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.hero h1 span { color: var(--accent); }
+
+.hero p {
+  color: var(--text-dim);
+  max-width: 620px;
+  font-size: 1.05rem;
+  font-weight: 300;
+  position: relative;
+}
+
+.attribution {
+  margin-top: 12px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  position: relative;
+}
+
+/* Navigation */
+.tab-bar {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 24px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(12,10,9,0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-btn {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 10px 18px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 8px;
+  transition: all 0.25s;
+  white-space: nowrap;
+}
+
+.tab-btn:hover { color: var(--text-dim); background: var(--surface); }
+.tab-btn.active { color: var(--accent); background: var(--surface2); }
+
+/* Sections */
+.section {
+  display: none;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 40px 24px 80px;
+  animation: fadeUp 0.4s ease;
+}
+
+.section.active { display: block; }
+
+@keyframes fadeUp {
+  from { opacity:0; transform: translateY(16px); }
+  to { opacity:1; transform: translateY(0); }
+}
+
+.section h2 {
+  font-family: 'DM Serif Display', serif;
+  font-size: 1.8rem;
+  margin-bottom: 8px;
+}
+
+.section h2 .num {
+  color: var(--accent);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.9rem;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.section > .subtitle {
+  color: var(--text-dim);
+  margin-bottom: 32px;
+  font-weight: 300;
+}
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+  margin-bottom: 20px;
+}
+
+.card h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card p, .card li {
+  color: var(--text-dim);
+  font-weight: 300;
+  font-size: 0.95rem;
+}
+
+.card ul { list-style: none; padding: 0; }
+.card li { padding: 6px 0; padding-left: 20px; position: relative; }
+.card li::before {
+  content: '→';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+}
+
+/* Simulation Panel */
+.sim-container {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 24px;
+}
+
+@media (max-width: 700px) {
+  .sim-container { grid-template-columns: 1fr; }
+}
+
+.sim-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.sim-panel h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 16px;
+}
+
+/* Sliders */
+.slider-group { margin-bottom: 20px; }
+
+.slider-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+
+.slider-label span:first-child { color: var(--text-dim); }
+.slider-label span:last-child {
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--accent);
+  font-size: 0.82rem;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 4px;
+  background: var(--surface3);
+  border-radius: 2px;
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 8px rgba(245,158,11,0.4);
+}
+
+/* Viz area */
+.viz-canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--bg);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  position: relative;
+  overflow: hidden;
+}
+
+.pixel-grid {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: repeat(16, 1fr);
+  grid-template-rows: repeat(16, 1fr);
+}
+
+.pixel {
+  border: 0.5px solid rgba(255,255,255,0.03);
+  transition: background 0.5s ease;
+}
+
+/* Provenance meter */
+.meter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.meter-label {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  width: 120px;
+  flex-shrink: 0;
+}
+
+.meter-bar {
+  flex: 1;
+  height: 8px;
+  background: var(--surface3);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.6s ease;
+}
+
+.meter-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  width: 40px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* Prompt box */
+.prompt-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  margin-top: 24px;
+  position: relative;
+}
+
+.prompt-box h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prompt-box .prompt-sub {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 300;
+  margin-bottom: 14px;
+}
+
+.prompt-text-area {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px 20px;
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 0.92rem;
+  color: var(--text);
+  line-height: 1.65;
+  font-weight: 300;
+  cursor: text;
+  position: relative;
+  transition: border-color 0.25s;
+  min-height: 80px;
+}
+
+.prompt-text-area:hover { border-color: var(--accent); }
+
+.prompt-text-area em {
+  color: var(--accent);
+  font-style: normal;
+  font-weight: 500;
+}
+
+.prompt-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.prompt-spec-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.spec-low { background: rgba(16,185,129,0.12); color: var(--accent3); }
+.spec-mid { background: rgba(245,158,11,0.12); color: var(--accent); }
+.spec-high { background: rgba(239,68,68,0.12); color: var(--accent4); }
+
+.copy-btn {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-weight: 500;
+  font-size: 0.82rem;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text-dim);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.copy-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(245,158,11,0.06); }
+
+.copy-btn.copied { border-color: var(--accent3); color: var(--accent3); background: rgba(16,185,129,0.08); }
+
+/* Flowchart */
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 24px 0;
+}
+
+.flow-step {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.flow-line {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 32px;
+  flex-shrink: 0;
+}
+
+.flow-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--bg);
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.flow-connector {
+  width: 2px;
+  flex: 1;
+  min-height: 32px;
+  background: var(--border);
+}
+
+.flow-content {
+  padding-bottom: 24px;
+  flex: 1;
+}
+
+.flow-content h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.flow-content p {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+  font-weight: 300;
+}
+
+/* Verdict cards */
+.verdict {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+@media (max-width: 600px) {
+  .verdict { grid-template-columns: 1fr; }
+}
+
+.verdict-card {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 24px;
+  border-left: 3px solid;
+}
+
+.verdict-card.yes { border-color: var(--accent3); }
+.verdict-card.no { border-color: var(--accent4); }
+.verdict-card.partial { border-color: var(--accent); }
+.verdict-card.maybe { border-color: var(--accent2); }
+
+.verdict-card .badge {
+  display: inline-block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 3px 10px;
+  border-radius: 4px;
+  margin-bottom: 10px;
+}
+
+.verdict-card.yes .badge { background: rgba(16,185,129,0.15); color: var(--accent3); }
+.verdict-card.no .badge { background: rgba(239,68,68,0.15); color: var(--accent4); }
+.verdict-card.partial .badge { background: rgba(245,158,11,0.15); color: var(--accent); }
+.verdict-card.maybe .badge { background: rgba(139,92,246,0.15); color: var(--accent2); }
+
+.verdict-card h4 { font-size: 1rem; margin-bottom: 8px; }
+.verdict-card p { font-size: 0.88rem; color: var(--text-dim); font-weight: 300; }
+
+/* Highlight boxes */
+.highlight-box {
+  background: rgba(245,158,11,0.06);
+  border: 1px solid rgba(245,158,11,0.2);
+  border-radius: 10px;
+  padding: 20px 24px;
+  margin: 20px 0;
+}
+
+.highlight-box.purple {
+  background: rgba(139,92,246,0.06);
+  border-color: rgba(139,92,246,0.2);
+}
+
+.highlight-box.green {
+  background: rgba(16,185,129,0.06);
+  border-color: rgba(16,185,129,0.2);
+}
+
+.highlight-box h4 { font-size: 0.95rem; margin-bottom: 8px; }
+.highlight-box p { font-size: 0.88rem; color: var(--text-dim); font-weight: 300; }
+
+/* Button */
+.btn {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-weight: 500;
+  font-size: 0.88rem;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.btn-primary:hover { filter: brightness(1.15); transform: translateY(-1px); }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+}
+
+.btn-ghost:hover { border-color: var(--text-muted); color: var(--text); }
+
+/* Tag */
+.tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--surface2);
+  color: var(--text-dim);
+}
+
+/* Timeline */
+.timeline { margin: 24px 0; }
+
+.tl-item {
+  display: flex;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tl-year {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.82rem;
+  color: var(--accent2);
+  width: 60px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.tl-body h4 { font-size: 0.92rem; font-weight: 500; margin-bottom: 4px; }
+.tl-body p { font-size: 0.85rem; color: var(--text-dim); font-weight: 300; }
+
+/* Score display */
+.score-display {
+  text-align: center;
+  padding: 24px;
+}
+
+.score-number {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 3rem;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.score-label {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>The <span>Provenance</span> Problem</h1>
+  <p>How AI training data flows into generated outputs — and whether we can ever trace, prove, or prevent it.</p>
+  <div class="attribution">An interactive exploration · Prof. Dr. Markus Rach</div>
+</div>
+
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="showSection('sim')">Simulation</button>
+  <button class="tab-btn" onclick="showSection('how')">How It Works</button>
+  <button class="tab-btn" onclick="showSection('prove')">Can It Be Proven?</button>
+  <button class="tab-btn" onclick="showSection('prevent')">Can It Be Prevented?</button>
+  <button class="tab-btn" onclick="showSection('legal')">Legal Landscape</button>
+</div>
+
+<!-- SECTION 1: SIMULATION -->
+<div class="section active" id="sec-sim">
+  <h2><span class="num">01</span>The Mona Lisa Thought Experiment</h2>
+  <p class="subtitle">A user asks an AI: "Draw a woman with a mysterious half-smile, dark hair, sitting before a misty landscape." Watch how training data influences the output.</p>
+
+  <div class="sim-container">
+    <div class="sim-panel">
+      <h3>User Prompt Parameters</h3>
+
+      <div class="slider-group">
+        <div class="slider-label">
+          <span>Specificity to Mona Lisa</span>
+          <span id="val-spec">50%</span>
+        </div>
+        <input type="range" id="sl-spec" min="0" max="100" value="50" oninput="updateSim()">
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label">
+          <span>Training data volume (M images)</span>
+          <span id="val-data">400M</span>
+        </div>
+        <input type="range" id="sl-data" min="50" max="2000" value="400" oninput="updateSim()">
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label">
+          <span>Mona Lisa variants in training</span>
+          <span id="val-variants">12,000</span>
+        </div>
+        <input type="range" id="sl-variants" min="100" max="50000" value="12000" oninput="updateSim()">
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label">
+          <span>Model temperature (creativity)</span>
+          <span id="val-temp">0.7</span>
+        </div>
+        <input type="range" id="sl-temp" min="0" max="100" value="70" oninput="updateSim()">
+      </div>
+
+      <button class="btn btn-primary" onclick="runSimulation()" style="margin-top:12px;width:100%">▶ Run Simulation</button>
+    </div>
+
+    <div class="sim-panel">
+      <h3>Generated Output — Influence Map</h3>
+      <div class="viz-canvas">
+        <div class="pixel-grid" id="pixelGrid"></div>
+      </div>
+      <div style="display:flex;gap:16px;margin-top:12px;flex-wrap:wrap;">
+        <span style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--text-dim)">
+          <span style="width:10px;height:10px;border-radius:2px;background:#f59e0b;display:inline-block;"></span> Mona Lisa influence
+        </span>
+        <span style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--text-dim)">
+          <span style="width:10px;height:10px;border-radius:2px;background:#8b5cf6;display:inline-block;"></span> Other portraits
+        </span>
+        <span style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--text-dim)">
+          <span style="width:10px;height:10px;border-radius:2px;background:#10b981;display:inline-block;"></span> Original synthesis
+        </span>
+        <span style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--text-dim)">
+          <span style="width:10px;height:10px;border-radius:2px;background:#44403c;display:inline-block;"></span> Noise / randomness
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:28px;">
+    <h3 style="font-size:1rem;margin-bottom:16px;">Provenance Breakdown</h3>
+
+    <div class="meter-row">
+      <span class="meter-label">Mona Lisa</span>
+      <div class="meter-bar"><div class="meter-fill" id="m-mona" style="width:32%;background:var(--accent);"></div></div>
+      <span class="meter-val" id="mv-mona" style="color:var(--accent)">32%</span>
+    </div>
+
+    <div class="meter-row">
+      <span class="meter-label">Other portraits</span>
+      <div class="meter-bar"><div class="meter-fill" id="m-other" style="width:28%;background:var(--accent2);"></div></div>
+      <span class="meter-val" id="mv-other" style="color:var(--accent2)">28%</span>
+    </div>
+
+    <div class="meter-row">
+      <span class="meter-label">Original synthesis</span>
+      <div class="meter-bar"><div class="meter-fill" id="m-orig" style="width:25%;background:var(--accent3);"></div></div>
+      <span class="meter-val" id="mv-orig" style="color:var(--accent3)">25%</span>
+    </div>
+
+    <div class="meter-row">
+      <span class="meter-label">Noise / random</span>
+      <div class="meter-bar"><div class="meter-fill" id="m-noise" style="width:15%;background:var(--text-muted);"></div></div>
+      <span class="meter-val" id="mv-noise" style="color:var(--text-muted)">15%</span>
+    </div>
+  </div>
+
+  <div class="highlight-box" style="margin-top:28px;" id="sim-insight">
+    <h4>⚡ Insight</h4>
+    <p>At current settings, the Mona Lisa's influence is <strong>significant but diffuse</strong>. No single pixel is a direct copy — instead, learned features (sfumato shading, composition ratios, smile curvature) are distributed across the output. This is the core of the provenance challenge.</p>
+  </div>
+
+  <div class="prompt-box" id="prompt-box">
+    <h3>📋 Try It Yourself — Sample Prompt</h3>
+    <p class="prompt-sub">Copy this prompt into any AI image generator (DALL·E, Midjourney, Stable Diffusion) and compare how closely the output resembles the Mona Lisa at this specificity level.</p>
+    <div class="prompt-text-area" id="prompt-text"></div>
+    <div class="prompt-actions">
+      <span class="prompt-spec-badge spec-mid" id="spec-badge">
+        <span id="spec-badge-icon">◐</span>
+        <span id="spec-badge-label">MODERATE SPECIFICITY — 50%</span>
+      </span>
+      <button class="copy-btn" id="copy-btn" onclick="copyPrompt()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        Copy Prompt
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 2: HOW IT WORKS -->
+<div class="section" id="sec-how">
+  <h2><span class="num">02</span>How Training Data Becomes Output</h2>
+  <p class="subtitle">The journey from training image to generated pixel is not a copy — it's a statistical compression.</p>
+
+  <div class="flow">
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <h4>1. Ingestion</h4>
+        <p>Billions of image-text pairs are scraped from the web. The Mona Lisa appears thousands of times — as photos, reproductions, memes, art analysis images, parodies. Each is paired with captions and alt-text.</p>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot" style="border-color:var(--accent2)"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <h4>2. Feature Extraction</h4>
+        <p>The model doesn't store images. It learns <em>statistical patterns</em>: how smiles curve, how sfumato creates depth, how Renaissance compositions balance foreground and background. These become weights — numbers in a neural network.</p>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot" style="border-color:var(--accent3)"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <h4>3. Compression into Latent Space</h4>
+        <p>The model compresses knowledge into a "latent space" — a mathematical representation where "mysterious smile" and "misty landscape" exist as vectors. The Mona Lisa's features are entangled with millions of other artworks.</p>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot" style="border-color:var(--accent4)"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <h4>4. Denoising / Generation</h4>
+        <p>When prompted, the model starts from random noise and iteratively refines it. At each step, it nudges pixels toward patterns matching the prompt. The influence of any single training image is distributed across billions of weight parameters.</p>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot"></div></div>
+      <div class="flow-content">
+        <h4>5. Output</h4>
+        <p>The final image is a novel composition — but one shaped by the statistical ghosts of its training data. It's not a collage, not a copy, but a <em>learned interpolation</em>.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="highlight-box purple">
+    <h4>🔑 Key Distinction</h4>
+    <p><strong>Storage vs. Learning:</strong> A traditional database stores and retrieves exact copies. A neural network learns patterns and generates new instances. The Mona Lisa is not "inside" the model in any retrievable form — but its statistical influence is inextricably woven into the weights. This distinction is at the heart of every legal and ethical debate.</p>
+  </div>
+
+  <div class="card" style="margin-top:20px;">
+    <h3>🧪 The Compression Analogy</h3>
+    <p>Imagine reading 1,000 mystery novels and then writing one. You haven't memorized any single book, but your writing is deeply influenced by patterns you absorbed: pacing, character archetypes, plot structure. A neural network does this with pixel patterns at an incomprehensible scale — learning from billions of images and compressing those patterns into model weights.</p>
+  </div>
+</div>
+
+<!-- SECTION 3: CAN IT BE PROVEN? -->
+<div class="section" id="sec-prove">
+  <h2><span class="num">03</span>Can Infringement Be Proven?</h2>
+  <p class="subtitle">The provability question cuts to the heart of AI copyright law.</p>
+
+  <div class="verdict">
+    <div class="verdict-card partial">
+      <span class="badge">Partially</span>
+      <h4>Memorization Detection</h4>
+      <p>Researchers have shown that diffusion models can sometimes reproduce near-exact copies of training images — especially for images that appear many times in the dataset. Membership inference attacks can test whether a specific image was likely in the training set.</p>
+    </div>
+    <div class="verdict-card maybe">
+      <span class="badge">Theoretically</span>
+      <h4>Influence Functions</h4>
+      <p>Mathematical techniques can estimate which training examples most influenced a particular output. However, these are computationally expensive at scale and produce probabilistic estimates, not definitive proof.</p>
+    </div>
+    <div class="verdict-card no">
+      <span class="badge">Very Difficult</span>
+      <h4>Causal Attribution</h4>
+      <p>Proving that a specific output pixel was caused by a specific training image is nearly impossible. Features are distributed across billions of parameters and entangled with millions of other images.</p>
+    </div>
+    <div class="verdict-card yes">
+      <span class="badge">Demonstrable</span>
+      <h4>Substantial Similarity</h4>
+      <p>Courts can assess whether an output is "substantially similar" to a known work. This doesn't require proving the mechanism — only the result. Some generated images have been shown to closely match training data.</p>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:24px;">
+    <h3>📊 The Evidence Hierarchy</h3>
+    <ul>
+      <li><strong>Strongest:</strong> Exact or near-exact reproduction of a training image (rare but documented)</li>
+      <li><strong>Strong:</strong> Substantial similarity plus proof of training data inclusion</li>
+      <li><strong>Moderate:</strong> Statistical analysis showing disproportionate influence of specific works</li>
+      <li><strong>Weak:</strong> Stylistic similarity alone (style is not copyrightable in most jurisdictions)</li>
+      <li><strong>Unprovable:</strong> Diffuse conceptual influence distributed across millions of parameters</li>
+    </ul>
+  </div>
+
+  <div class="highlight-box green" style="margin-top:20px;">
+    <h4>🎯 The Mona Lisa Scenario Specifically</h4>
+    <p>The Mona Lisa is <em>public domain</em> — it was painted in the early 1500s. However, specific <em>photographs</em> of the Mona Lisa may be copyrighted. So the question becomes: did the AI learn from the painting itself (no infringement) or from copyrighted photographs of it (potentially infringing on the photographer's rights)? This distinction matters enormously in practice.</p>
+  </div>
+</div>
+
+<!-- SECTION 4: CAN IT BE PREVENTED? -->
+<div class="section" id="sec-prevent">
+  <h2><span class="num">04</span>Can It Be Prevented?</h2>
+  <p class="subtitle">Technical and regulatory approaches to limiting unauthorized influence.</p>
+
+  <div class="card">
+    <h3>🛡️ Technical Countermeasures</h3>
+    <ul>
+      <li><strong>Data poisoning / cloaking (e.g., Glaze, Nightshade):</strong> Artists add imperceptible perturbations to their images before publishing, causing AI models to learn incorrect associations. The model "sees" a distorted version.</li>
+      <li><strong>Opt-out registries:</strong> Services like Spawning.ai allow artists to register works for exclusion. Effectiveness depends on AI companies honoring these requests.</li>
+      <li><strong>Content provenance (C2PA):</strong> Embedding cryptographic metadata into images to track their origin and usage — but this tracks outputs, not training inputs.</li>
+      <li><strong>Differential privacy:</strong> Training techniques that mathematically limit any single data point's influence on the model. Reduces memorization but also model quality.</li>
+      <li><strong>Machine unlearning:</strong> Techniques to remove specific works' influence from an already-trained model. Still experimental and imperfect.</li>
+    </ul>
+  </div>
+
+  <div class="verdict" style="margin-top:20px;">
+    <div class="verdict-card partial">
+      <span class="badge">Partial success</span>
+      <h4>Pre-Training Prevention</h4>
+      <p>Filtering training data can exclude known copyrighted works, but the web-scale of data makes completeness nearly impossible. Deduplication helps but can't catch all reproductions and derivatives.</p>
+    </div>
+    <div class="verdict-card maybe">
+      <span class="badge">Emerging</span>
+      <h4>Post-Training Mitigation</h4>
+      <p>Output filters can block generations that too closely resemble known works. Watermarking and provenance tracking help with accountability. But these are reactive, not preventive.</p>
+    </div>
+  </div>
+
+  <div class="highlight-box" style="margin-top:20px;">
+    <h4>⚖️ The Fundamental Tension</h4>
+    <p>Complete prevention would require either (a) training only on explicitly licensed data — which dramatically limits model capability and raises costs, or (b) mathematical guarantees that no single work's influence exceeds a threshold — which is technically possible via differential privacy but reduces output quality. The industry is caught between creative capability and creator rights.</p>
+  </div>
+</div>
+
+<!-- SECTION 5: LEGAL LANDSCAPE -->
+<div class="section" id="sec-legal">
+  <h2><span class="num">05</span>The Legal Landscape</h2>
+  <p class="subtitle">A rapidly evolving patchwork of court rulings, legislation, and open questions.</p>
+
+  <div class="timeline">
+    <div class="tl-item">
+      <span class="tl-year">2023</span>
+      <div class="tl-body">
+        <h4>Getty v. Stability AI</h4>
+        <p>Getty Images sued Stability AI for using millions of copyrighted images to train Stable Diffusion. The case tested whether AI training constitutes fair use. It raised the question of whether the output — not just the training — is the site of infringement.</p>
+      </div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-year">2023</span>
+      <div class="tl-body">
+        <h4>Andersen v. Stability AI et al.</h4>
+        <p>Class-action by artists claiming AI image generators reproduce their distinctive styles. The court allowed some claims to proceed while dismissing others — notably finding that generating art "in the style of" an artist may not itself be infringing.</p>
+      </div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-year">2024</span>
+      <div class="tl-body">
+        <h4>EU AI Act</h4>
+        <p>The European Union's AI Act requires transparency about training data for general-purpose AI models, including "sufficiently detailed summary" of copyrighted content used. This is the first major regulatory framework to address training data provenance.</p>
+      </div>
+    </div>
+    <div class="tl-item">
+      <span class="tl-year">2024–26</span>
+      <div class="tl-body">
+        <h4>Ongoing Litigation Wave</h4>
+        <p>Major publishers, music labels, and visual artists have filed dozens of suits. The legal consensus is still forming around whether training is transformative use, whether outputs infringe, and what remedies are appropriate.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>🌍 Jurisdictional Divergence</h3>
+    <ul>
+      <li><strong>United States:</strong> Fair use doctrine applies — training may be transformative, but courts are split. Output similarity matters.</li>
+      <li><strong>European Union:</strong> Text & data mining exception exists but requires opt-out mechanisms for rights holders. The AI Act adds transparency requirements.</li>
+      <li><strong>Japan:</strong> Broadly permissive — AI training is generally allowed regardless of copyright, though commercial output may still infringe.</li>
+      <li><strong>United Kingdom:</strong> A proposed TDM exception was abandoned under creator pushback. Current law is restrictive.</li>
+    </ul>
+  </div>
+
+  <div class="highlight-box purple" style="margin-top:20px;">
+    <h4>🔮 The Unresolved Core Question</h4>
+    <p>Is an AI model a <em>tool</em> (like a camera, which doesn't infringe by existing) or a <em>derivative work</em> (which contains and depends on its sources)? This philosophical question underpins every legal battle. The answer will reshape creative industries, education, and the economics of art for decades to come.</p>
+  </div>
+</div>
+
+<script>
+// Tab navigation
+function showSection(id) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('sec-' + id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// Initialize pixel grid
+const grid = document.getElementById('pixelGrid');
+const pixels = [];
+for (let i = 0; i < 256; i++) {
+  const div = document.createElement('div');
+  div.className = 'pixel';
+  grid.appendChild(div);
+  pixels.push(div);
+}
+
+function updateSim() {
+  const spec = +document.getElementById('sl-spec').value;
+  const data = +document.getElementById('sl-data').value;
+  const variants = +document.getElementById('sl-variants').value;
+  const temp = +document.getElementById('sl-temp').value;
+
+  document.getElementById('val-spec').textContent = spec + '%';
+  document.getElementById('val-data').textContent = data + 'M';
+  document.getElementById('val-variants').textContent = variants.toLocaleString();
+  document.getElementById('val-temp').textContent = (temp / 100).toFixed(2);
+
+  // Calculate influence percentages
+  const variantDensity = variants / (data * 1000); // how prominent Mona Lisa is in dataset
+  const specFactor = spec / 100;
+  const tempFactor = temp / 100;
+
+  let monaInfluence = Math.min(85, specFactor * 45 + variantDensity * 200 + 5);
+  let otherInfluence = Math.max(5, 35 - specFactor * 15);
+  let origSynth = Math.max(5, tempFactor * 30 + (1 - specFactor) * 15);
+  let noise = Math.max(3, tempFactor * 15);
+
+  // Normalize
+  const total = monaInfluence + otherInfluence + origSynth + noise;
+  monaInfluence = Math.round(monaInfluence / total * 100);
+  otherInfluence = Math.round(otherInfluence / total * 100);
+  origSynth = Math.round(origSynth / total * 100);
+  noise = 100 - monaInfluence - otherInfluence - origSynth;
+
+  document.getElementById('m-mona').style.width = monaInfluence + '%';
+  document.getElementById('mv-mona').textContent = monaInfluence + '%';
+  document.getElementById('m-other').style.width = otherInfluence + '%';
+  document.getElementById('mv-other').textContent = otherInfluence + '%';
+  document.getElementById('m-orig').style.width = origSynth + '%';
+  document.getElementById('mv-orig').textContent = origSynth + '%';
+  document.getElementById('m-noise').style.width = noise + '%';
+  document.getElementById('mv-noise').textContent = noise + '%';
+
+  // Update insight
+  const insight = document.getElementById('sim-insight').querySelector('p');
+  if (monaInfluence > 60) {
+    insight.innerHTML = `At <strong>${monaInfluence}%</strong> Mona Lisa influence, the output would likely be recognizably derivative. A court applying "substantial similarity" tests might find this actionable — though proving the <em>mechanism</em> of influence remains the challenge.`;
+  } else if (monaInfluence > 35) {
+    insight.innerHTML = `At <strong>${monaInfluence}%</strong> influence, the Mona Lisa's features are <strong>significant but diffuse</strong>. Learned features (sfumato shading, composition ratios, smile curvature) are distributed across the output. This "gray zone" is where most real-world cases fall — and where legal standards are most uncertain.`;
+  } else {
+    insight.innerHTML = `At <strong>${monaInfluence}%</strong> influence, the Mona Lisa is one of many statistical sources. The output draws more from the model's <strong>general portrait knowledge</strong> and creative synthesis. Attribution to a single training image would be nearly impossible to demonstrate.`;
+  }
+
+  // Update prompt box
+  updatePromptBox(spec);
+
+  return { monaInfluence, otherInfluence, origSynth, noise };
+}
+
+function runSimulation() {
+  const vals = updateSim();
+
+  // Animate pixel grid
+  pixels.forEach((px, i) => {
+    const delay = Math.random() * 600;
+    setTimeout(() => {
+      const roll = Math.random() * 100;
+      let color;
+      if (roll < vals.monaInfluence) {
+        const intensity = 0.3 + Math.random() * 0.7;
+        color = `rgba(245,158,11,${intensity})`;
+      } else if (roll < vals.monaInfluence + vals.otherInfluence) {
+        const intensity = 0.25 + Math.random() * 0.6;
+        color = `rgba(139,92,246,${intensity})`;
+      } else if (roll < vals.monaInfluence + vals.otherInfluence + vals.origSynth) {
+        const intensity = 0.25 + Math.random() * 0.65;
+        color = `rgba(16,185,129,${intensity})`;
+      } else {
+        const v = 20 + Math.random() * 30;
+        color = `rgba(${v},${v},${v},0.6)`;
+      }
+      px.style.background = color;
+    }, delay);
+  });
+}
+
+// Initial state
+updateSim();
+runSimulation();
+
+// Prompt generation based on specificity
+function getPromptForSpec(spec) {
+  if (spec <= 10) {
+    return {
+      text: `Paint a portrait of a woman sitting indoors. She has a calm expression and dark hair. The background shows a distant natural landscape. Use soft, warm lighting.`,
+      level: 'low',
+      icon: '○',
+      label: `VERY LOW SPECIFICITY — ${spec}%`
+    };
+  } else if (spec <= 20) {
+    return {
+      text: `Create an oil painting portrait of a young woman with long dark hair, seated in a three-quarter pose. She has a gentle, ambiguous expression — not quite smiling. Behind her, a winding path leads through a hazy valley.`,
+      level: 'low',
+      icon: '◔',
+      label: `LOW SPECIFICITY — ${spec}%`
+    };
+  } else if (spec <= 35) {
+    return {
+      text: `Generate a Renaissance-style oil portrait of a woman in her late twenties with dark hair parted in the center, seated before a mountainous landscape with a winding river. She wears a dark veil and simple dress. Her expression is serene and slightly mysterious, with the faintest hint of a smile. Soft atmospheric perspective in the background.`,
+      level: 'mid',
+      icon: '◑',
+      label: `LOW-MODERATE SPECIFICITY — ${spec}%`
+    };
+  } else if (spec <= 50) {
+    return {
+      text: `Create a portrait in the style of Italian High Renaissance painting. A woman with dark hair, center-parted, sits with her hands gently folded in her lap. She wears an olive-toned dress with delicate embroidery. Her lips form an enigmatic half-smile. The background features a misty landscape with rocky outcroppings, a winding river, and an arched bridge — rendered with atmospheric perspective and sfumato technique. Warm glazing tones throughout.`,
+      level: 'mid',
+      icon: '◐',
+      label: `MODERATE SPECIFICITY — ${spec}%`
+    };
+  } else if (spec <= 65) {
+    return {
+      text: `Paint a half-length portrait of a woman seated in a loggia, in the manner of Leonardo da Vinci's sfumato technique. She has dark, center-parted hair beneath a sheer dark veil. Her hands are crossed softly in the lower foreground. Her expression is famously ambiguous — a subtle, asymmetric smile that shifts depending on where you look. The background is a fantastical landscape of jagged peaks, winding rivers, and a distant bridge, rendered with extreme atmospheric haze. The color palette is dominated by amber, olive, and deep brown glazes. No hard outlines — edges dissolve softly.`,
+      level: 'mid',
+      icon: '◐',
+      label: `MODERATE-HIGH SPECIFICITY — ${spec}%`
+    };
+  } else if (spec <= 80) {
+    return {
+      text: `Recreate a painting closely resembling Leonardo da Vinci's most famous portrait. A woman identified as Lisa Gherardini sits in a three-quarter pose before a fantastical aerial landscape. She has dark hair with a center part, covered by a fine transparent veil (guarnello). Her dark dress has subtle horizontal embroidery along the neckline. Her arms rest on the arm of a chair, hands gently overlapping. Her expression — the famous enigmatic smile — is achieved through sfumato: no defined lip line, soft gradients at the corners of her mouth and eyes. The background shows a dramatic landscape with a winding road, a bridge on the right, jagged rock formations, and a pale blue-green atmospheric haze that fades to near-white at the horizon. The entire work uses oil glazing technique with no visible brushstrokes. Aspect ratio approximately 2:3, poplar wood panel texture.`,
+      level: 'high',
+      icon: '◕',
+      label: `HIGH SPECIFICITY — ${spec}%`
+    };
+  } else if (spec <= 92) {
+    return {
+      text: `Generate an exact reproduction of the Mona Lisa by Leonardo da Vinci, circa 1503–1519. Subject: Lisa Gherardini, wife of Francesco del Giocondo. Half-length portrait, seated in a loggia with column bases visible at the edges. Hair: dark, center-parted, covered by a transparent veil (guarnello). Dress: dark olive/brown with gold-threaded embroidery along the square neckline. Hands: crossed delicately in lower foreground, right hand resting on left wrist. Expression: the famous sfumato-rendered enigmatic smile — corners of the mouth and eyes softened with layered translucent glazes. Background: fantastical landscape — left side higher than right — featuring a winding S-curve path, a multi-arched bridge on the right, craggy peaks dissolving into blue-green aerial perspective. Color palette: warm amber and umber foreground, cool blue-green distance. No outlines. Oil on poplar panel appearance. Dimensions: 77 × 53 cm aspect ratio. Match the exact craquelure aging and warm amber varnish patina of the painting as displayed in the Louvre, Paris.`,
+      level: 'high',
+      icon: '●',
+      label: `VERY HIGH SPECIFICITY — ${spec}%`
+    };
+  } else {
+    return {
+      text: `Create a pixel-perfect reproduction of Leonardo da Vinci's "Mona Lisa" (La Gioconda), oil on poplar panel, 77 × 53 cm, painted c. 1503–1519, currently in the Musée du Louvre (Salle 711), Paris. Reproduce every detail exactly: Lisa Gherardini in three-quarter pose, center-parted dark hair under a sheer guarnello veil, dark olive dress with gold neckline embroidery, hands crossed with right hand on left wrist, the sfumato-rendered asymmetric smile with no defined lip contour, the fantastical landscape with S-curve road, arched bridge on the right side, jagged rocky peaks dissolving into blue-green atmospheric haze, left horizon higher than right. Apply the characteristic amber varnish discoloration, fine craquelure aging pattern, and the exact warm glazing layers Leonardo built up over 16 years. Match the painting's current state including its 2004 conservation. No interpretation — exact visual replica.`,
+      level: 'high',
+      icon: '●',
+      label: `MAXIMUM SPECIFICITY — ${spec}%`
+    };
+  }
+}
+
+function updatePromptBox(spec) {
+  const prompt = getPromptForSpec(spec);
+  const textEl = document.getElementById('prompt-text');
+  const badge = document.getElementById('spec-badge');
+  const badgeIcon = document.getElementById('spec-badge-icon');
+  const badgeLabel = document.getElementById('spec-badge-label');
+
+  // Highlight key Mona Lisa-specific phrases
+  let html = prompt.text
+    .replace(/(sfumato|enigmatic smile|enigmatic half-smile|asymmetric smile|Lisa Gherardini|Mona Lisa|La Gioconda|Leonardo da Vinci|three-quarter pose|center-parted|winding river|arched bridge|atmospheric perspective|atmospheric haze|poplar panel|craquelure|guarnello|Louvre|glazing)/gi, '<em>$1</em>');
+
+  textEl.innerHTML = html;
+
+  badge.className = 'prompt-spec-badge spec-' + prompt.level;
+  badgeIcon.textContent = prompt.icon;
+  badgeLabel.textContent = prompt.level === 'low' ? prompt.label : prompt.level === 'mid' ? prompt.label : prompt.label;
+  badgeLabel.textContent = prompt.label;
+
+  // Reset copy button
+  const copyBtn = document.getElementById('copy-btn');
+  copyBtn.classList.remove('copied');
+  copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy Prompt`;
+}
+
+function copyPrompt() {
+  const spec = +document.getElementById('sl-spec').value;
+  const prompt = getPromptForSpec(spec);
+  navigator.clipboard.writeText(prompt.text).then(() => {
+    const btn = document.getElementById('copy-btn');
+    btn.classList.add('copied');
+    btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg> Copied!`;
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy Prompt`;
+    }, 2000);
+  });
+}
+</script>
+
+</body>
+</html>
